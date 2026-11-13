@@ -55,8 +55,7 @@ setuptools.setup(
     # according to setuptols documentation
     # the including 'endorse.flow123d_inputs' should not be neccessary,
     # however packege_data 'endorse.flow123d_inputs' doesn't work without it
-    packages=['endorse', 'endorse.common', 'endorse.flow123d_inputs', 'endorse.mesh',
-              'endorse.mlmc', 'endorse.scripts'],
+    packages=['endorse', 'endorse.common', 'endorse.flow123d_inputs', 'endorse.mesh'],
     package_dir={
         "": "src"
     },
@@ -64,11 +63,6 @@ setuptools.setup(
         "endorse" : ["*.txt"],
         "endorse.flow123d_inputs": ['*.yaml']
     },
-    entry_points={
-        'console_scripts': [
-            'endorse_gui=endorse.gui.app:main',
-            'endorse_mlmc=endorse.scripts.endorse_mlmc:main']
-    }
 )
 
 

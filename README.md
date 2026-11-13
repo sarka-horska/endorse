@@ -1,82 +1,26 @@
-# Endorse - EDZ safety indicator simulations
+# Endorse – fork pro upscale_m (Šárka Horská)
 
-The software implements specialized safety calculations for the excavation disturbed zone (EDZ)
-of a deep repository of radioactive waste. It consists of two parts: 
-1. determination of the rock parameters using the Bayesian inversion
-2. stochastic prediction of the contamination transport and safety indicator evaluation
+Zúžený fork [GeoMop/endorse](https://github.com/GeoMop/endorse), větev `RCS_elasticity`.
+Obsahuje jen to, co potřebuje `apps/upscale_m` (homogenizace elasticity v rozpukaném prostředí):
 
-It essentially use the simulator [Flow123d](https://flow123d.github.io/) of processes in fractured rocks.
+- `apps/upscale_m/` – generování puklin a sítě, mikro/makro/DNS úlohy pro Flow123d, export do VTU
+- `src/endorse/` – ta část knihovny endorse, kterou `upscale_m` importuje
 
-## Prerequisities
+Ostatní aplikace (chodby_inv, chodby_trans, tsx_inv), GUI, testy a nástroje knihovny jsou
+v upstreamu. Potřebné změny od kolegů se stahují z remotu `upstream`:
 
-The software requires a working [Docker Desktop](https://www.docker.com/) 
-installation or [SingularityCE](https://docs.sylabs.io/guides/latest/user-guide/quick_start.html) installation.
-The first is better for local desktop usage, while the latter is usually the only option on HPC clusters. 
-The use of clusters is recommended, as stochastic simulations are pretty computationally demanding. 
-Currently, only the Linux installations are tested but should run 
-with little effort on Windows due to containerization.
+    git fetch upstream
+    git cherry-pick <commit>                        # konkrétní commit
+    git checkout upstream/<větev> -- <soubor>       # konkrétní soubor
 
+## Instalace
 
-## Quick start
+    python -m venv venv && source venv/bin/activate
+    pip install -e .
 
-1. Download the latest version of the sources as a ZIP package.
-2. Extract to the directory of your choice.
-3. Set up the computational container with the proper environment using the `bin/endorse-setup` tool.
-3. Create a working directory on a filesystem shared between computational nodes.
-4. Prepare main configuration files.
-5. Run Bayes inversion (`bin/endorse-bayes`) or stochastic transport (`bin/endorse-mlmc`).
+Flow123d se spouští v Dockeru (obraz `flow123d/ci-gnu:4.0.3dev_9e91fe`, větev JS_constraints),
+cesta ke spouštěči se nastavuje v `machine_config` konfigurace v `apps/upscale_m/configs/`.
 
-See [full documentation](doc/main.md) for the details.
+## Licence
 
-
-## [DVC Usage](./doc/dvc_usage.md) - How to deal with versioning large test files?
-
-
-## Acknowledgement
-
-
-| <img src="./doc/logo_TACR_zakl.png" alt="TACR logo" height="80px"> |Development of the Endorse software was supported by <br> Technological agency of Czech republic <br>in the project no. TK02010118 of the funding programme Theta.|
-|:---:|:---|
-### Authors
-
-**[Technical university of Liberec](www.tul.cz)**
-
-- **Jan Březina** coordination, stochastic transport
-- **Jan Stebel** hydro-mechanical model in Flow123d
-- **Pavel Exner** Bayes inversion for the EDZ
-- **Martin Špetlík** [MLMC](https://pypi.org/project/mlmc/) library and homogenization
-
-**[Institute of Geonics](https://www.ugn.cas.cz/?l=en&p=home)**
-
-- **Stanislav Sysala** plasticity model
-- **Simona Bérešová** core Bayes inversion library [surrDAMH](https://github.com/dom0015/surrDAMH)
-- **David Horák, Jakub Kružík** [PERMON](http://permon.vsb.cz/) library integration for fracture contacts in Flow123d
-
-### Coauthors
-- **David Flanderka** Flow123d, optimizations, technicalities 
-- **Radek Srb** containerization
-- **Michal Béreš** consultation, tests
-
-## Developers corner
-
-
-### Repository structure:
-
-- `doc` - software documentation and various reports from the Endorse project
-- `experiments` - various numerical experiments and developments as part of the Endorse project
-- `src` - main sources
-- `tests` - various software tests, test data
-
-
-
-### Development environment
-In order to create the development environment run:
-
-        setup.sh
-        
-As the Docker remote interpreter is supported only in PyCharm Proffesional, we have to debug most of the code just with
-virtual environment and flow123d running in docker.
-        
-More complex tests should be run in the Docker image: [flow123d/geomop-gnu:2.0.0](https://hub.docker.com/repository/docker/flow123d/geomop-gnu)
-In the PyCharm (need Professional edition) use the Docker plugin, and configure the Python interpreter by add interpreter / On Docker ...
-
+GPL 3.0, viz `LICENSE`. Původní autoři: tým projektu Endorse (TUL), viz upstream.
