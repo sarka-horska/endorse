@@ -1,0 +1,21 @@
+# Pilot: small set to test the whole chain (meeting 13. 11.: ~1000 nodes, 2-3 fractures).
+name: pilot
+master_seed: 1
+n_samples: 50
+
+geometry: {L: 10.0, support_fraction_d: 0.1}
+fractures:
+  n: [2, 3]          # number of fractures, uniform integer
+  r: [1.0, 4.0]      # disc radius [m], uniform; centers uniform in the cube, normals uniform
+material:
+  rock:     {E: 1.0e9, nu: 0.25}
+  fracture: {E: 1.0e3, nu: 0.25, aperture_per_r: 1.0e-3}
+mesh:
+  step: 1.0
+  size_min_fraction: 3
+  min_circle_points: 16
+  min_curve_points: 6
+  tolerance: 1.0e-6
+  tolerance_boolean: 1.0e-5
+  tolerance_initial_delaunay: 0.01
+  heal_gamma_tol: 0.01
