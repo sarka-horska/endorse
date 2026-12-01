@@ -5,7 +5,9 @@ Training data generator - command line.
   python datagen.py run     pilot --jobs 16          compute every sample of the campaign not yet ok
   python datagen.py status  pilot                    ok / failed / not run, with the errors
 
+  python datagen.py view    pilot --step 1.0 --jobs 16   non-conforming view of every ok sample
   python datagen.py run-one <spec.yaml> [--loads kubc_E11,subc_S11]   one sample
+  python datagen.py view-one <sample dir> --step 1.0                  one view
   python datagen.py hash    <spec.yaml>              sample key of a spec
   python datagen.py vtu     <sample dir>             <sample dir>/truth.vtu for ParaView
 
@@ -51,6 +53,24 @@ def run_campaign(name: str, data_root: Path, jobs: int, allow_dirty: bool):
     print_status(name, data_root)
 
 
+def view_campaign(name: str, data_root: Path, step: float, jobs: int):
+    import campaign
+    keys = [k for k in campaign.campaign_hashes(data_root / "campaigns" / f"{name}.csv")
+            if sample_state(data_root, k).get("state") == "ok"]
+    print(f"[datagen view] {name}: {len(keys)} ok samples, step {step:g}", flush=True)
+
+    def one(key):
+        sample_dir = data_root / "samples" / key
+        cmd = [sys.executable, __file__, "view-one", str(sample_dir), "--step", str(step)]
+        with open(sample_dir / "view.log", "a") as log:
+            rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
+        print(f"[datagen view] {key}: {'ok' if rc == 0 else f'FAILED, see {sample_dir}/view.log'}",
+              flush=True)
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(one, keys))
+
+
 def print_status(name: str, data_root: Path):
     import campaign
     keys = campaign.campaign_hashes(data_root / "campaigns" / f"{name}.csv")
@@ -91,6 +111,11 @@ def main(argv=None):
     cmd("status", "state of a planned campaign", "name")
     cmd("run-one", "compute one sample from its spec", "spec").add_argument(
         "--loads", default=None, help="comma separated load names (default: all)")
+    cmd("view", "non-conforming view of every ok sample of a campaign", "name")
+    sub.choices["view"].add_argument("--step", type=float, required=True)
+    sub.choices["view"].add_argument("--jobs", type=int, default=4)
+    cmd("view-one", "non-conforming view of one sample", "sample_dir").add_argument(
+        "--step", type=float, required=True)
     cmd("hash", "print the sample key of a spec", "spec")
     cmd("vtu", "export truth.h5 of a sample to truth.vtu", "sample_dir")
 
@@ -108,6 +133,12 @@ def main(argv=None):
         from sample import run_sample
         loads = args.loads.split(",") if args.loads else None
         run_sample(args.spec, data_root, loads, args.allow_dirty)
+    elif args.cmd == "view":
+        view_campaign(args.name, data_root, args.step, args.jobs)
+    elif args.cmd == "view-one":
+        import sample  # noqa: F401  (puts upscale_m on the path)
+        import views
+        print(views.make_view(args.sample_dir, dict(step=args.step)))
     elif args.cmd == "hash":
         print(specs.spec_hash(specs.load_spec(args.spec)))
     elif args.cmd == "vtu":
