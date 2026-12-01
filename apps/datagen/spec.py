@@ -36,7 +36,11 @@ def normalize(spec: dict) -> dict:
     for fr in spec.get("fractures") or []:
         assert set(fr) == {"center", "normal", "r"}, f"fracture keys must be center, normal, r: {fr}"
         normal = np.array(_floats(fr["normal"], 3))
-        normal /= np.linalg.norm(normal)
+        norm = np.linalg.norm(normal)
+        # only rescale when not unit already: re-dividing a unit vector by its norm may change
+        # the last bit, and so the hash of a spec loaded back from its file
+        if abs(norm - 1.0) > 1e-9:
+            normal /= norm
         fractures.append(dict(center=_floats(fr["center"], 3), normal=normal.tolist(), r=float(fr["r"])))
 
     return dict(

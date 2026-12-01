@@ -70,6 +70,7 @@ def plan(campaign_path, data_root) -> Path:
         if not path.exists():
             specs.save_spec(spec, path)
             n_new += 1
+        assert specs.spec_hash(specs.load_spec(path)) == key, f"{path}: hash changes on reload"
         rows.append(dict(index=i, hash=key, n_fractures=len(spec["fractures"])))
 
     index_path = data_root / "campaigns" / f"{c['name']}.csv"
