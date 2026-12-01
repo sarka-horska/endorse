@@ -1,0 +1,21 @@
+# Krychle 2 m, pukliny r 0.5-1 m, krok site 0.5 m (zadani 2026-12-01).
+name: cube2m
+master_seed: 1
+n_samples: 50
+
+geometry: {L: 2.0, support_fraction_d: 0.1}   # hrana krychle [m]; podpery SUBC = 0.1 * L
+fractures:
+  n: [2, 3]          # pocet puklin, rovnomerne cele cislo
+  r: [0.5, 1.0]      # polomer disku [m], rovnomerne; stredy v krychli, normaly nahodne
+material:
+  rock:     {E: 1.0e9, nu: 0.25}
+  fracture: {E: 1.0e3, nu: 0.25, aperture_per_r: 1.0e-3}
+mesh:
+  step: 0.5
+  size_min_fraction: 3
+  min_circle_points: 16
+  min_curve_points: 6
+  tolerance: 1.0e-6
+  tolerance_boolean: 1.0e-5
+  tolerance_initial_delaunay: 0.01
+  heal_gamma_tol: 0.01
