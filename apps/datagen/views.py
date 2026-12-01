@@ -236,3 +236,26 @@ def make_view(sample_dir, params: dict) -> Path:
                 g.create_dataset(k, data=v, compression="gzip")
     os.replace(tmp, out)
     return out
+
+
+def to_vtu(view_path, vtu_path) -> None:
+    # ParaView view of view.h5: the non-conforming mesh (cube tets + fracture triangles) with
+    # point data at its nodes: inputs, and per load u_<load>, stress_<load> (3x3 row-major),
+    # for fracture nodes also u_plus/u_minus_<load>, cross_section_<load> (NaN at cube nodes)
+    import pyvista as pv
+    with h5py.File(view_path, "r") as f:
+        m = f["mesh"]
+        points, tets, tris = m["points"][()], m["tets"][()], m["tris"][()]
+        cells = np.concatenate([np.c_[np.full(len(tets), 4), tets].ravel(),
+                                np.c_[np.full(len(tris), 3), tris].ravel()])
+        types = np.r_[np.full(len(tets), pv.CellType.TETRA), np.full(len(tris), pv.CellType.TRIANGLE)]
+        grid = pv.UnstructuredGrid(cells, types.astype(np.uint8), points)
+        grid.cell_data["is_fracture"] = np.r_[np.zeros(len(tets)), np.ones(len(tris))].astype(np.int8)
+        grid.point_data["node_dim"] = m["node_dim"][()]
+        grid.point_data["node_fracture"] = m["node_fracture"][()]
+        for k, v in f["inputs"].items():
+            grid.point_data[k] = v[()]
+        for name, g in f["targets"].items():
+            for k, v in g.items():
+                grid.point_data[f"{k}_{name}"] = v[()]
+    grid.save(str(vtu_path))

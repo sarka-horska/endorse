@@ -10,6 +10,7 @@ Training data generator - command line.
   python datagen.py view-one <sample dir> --step 1.0                  one view
   python datagen.py hash    <spec.yaml>              sample key of a spec
   python datagen.py vtu     <sample dir>             <sample dir>/truth.vtu for ParaView
+  python datagen.py vtu     <sample dir> --view nc_h0.5   views/nc_h0.5/view.vtu (non-conforming mesh)
 
 Common options: --data DIR (default /home/sarka/doktorat/data), --allow-dirty (tests only).
 """
@@ -135,7 +136,8 @@ def main(argv=None):
     cmd("view-one", "non-conforming view of one sample", "sample_dir").add_argument(
         "--step", type=float, required=True)
     cmd("hash", "print the sample key of a spec", "spec")
-    cmd("vtu", "export truth.h5 of a sample to truth.vtu", "sample_dir")
+    cmd("vtu", "export truth.h5 (or a view) of a sample to .vtu", "sample_dir").add_argument(
+        "--view", default=None, help="view name, e.g. nc_h0.5: export its view.h5 instead")
 
     args = ap.parse_args(argv)
     data_root = Path(args.data)
@@ -160,9 +162,15 @@ def main(argv=None):
     elif args.cmd == "hash":
         print(specs.spec_hash(specs.load_spec(args.spec)))
     elif args.cmd == "vtu":
-        import truth
-        out = Path(args.sample_dir) / "truth.vtu"
-        truth.to_vtu(Path(args.sample_dir) / "truth.h5", out)
+        if args.view:
+            import sample  # noqa: F401  (puts upscale_m on the path)
+            import views
+            out = Path(args.sample_dir) / "views" / args.view / "view.vtu"
+            views.to_vtu(out.with_name("view.h5"), out)
+        else:
+            import truth
+            out = Path(args.sample_dir) / "truth.vtu"
+            truth.to_vtu(Path(args.sample_dir) / "truth.h5", out)
         print(f"written {out} - open it in ParaView (copy it to a computer with ParaView first)")
 
 
