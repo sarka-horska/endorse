@@ -3,10 +3,13 @@ Geometry is a cube of edge L_ext = L_ext_factor * L_inner, centered at the origi
 convention), carrying the boundary conditions. The inner averaging cube is NOT part of it -
 averaging volumes are postprocessing selections, so the mesh does not conform to them.
 
-The DFN comes from a bgem Population (cfg.fractures.stochastic)
+The DFN is either given explicitly, or sampled from a bgem Population (cfg.fractures.stochastic)
 
-The mesh is non-conforming: the fractures are not fragmented with the cube nor with each other,
-so the cube and every fracture are meshed independently.
+Two mesh variants, chosen by cfg_mesh.conforming (default False):
+- conforming: the fractures are fragmented together with the cube, so the 3D mesh conforms to
+  them (the Flow123d reference solution)
+- non-conforming: the fractures are not fragmented with the cube nor with each other, so the cube
+  and every fracture are meshed independently (the NN input)
 """
 import os
 from dataclasses import dataclass
@@ -22,7 +25,7 @@ from endorse.common import dotdict, File, memoize
 from endorse.fullscale_transport import fracture_map
 from endorse.mesh import mesh_tools
 from endorse.mesh.fracture_tools import RegionFracture
-from endorse.mesh_class import _load_mesh, load_mesh
+from endorse.mesh_class import _load_mesh, load_mesh, write_msh22
 
 def _ellipse_gmsh_base_shape(self, gmsh_geom):
     # bgem workaround: gmsh_base_shape references an undefined self.scale; the unit-area disc
@@ -159,19 +162,28 @@ def _support_spec(half: float) -> List[Tuple[np.ndarray, Dict[str, str]]]:
 
 def make_geometry(factory, cfg_geometry: dotdict, cfg_mesh: dotdict, fracture_set: FractureSet,
                   subc_support: bool = False):
-    # Outer cube + named boundary sides (+ SUBC support tetrahedra), fragmented together;
-    # then the fractures, added unfragmented so they are meshed independently of the cube
+    # Outer cube + named boundary sides (+ SUBC support tetrahedra), fragmented together.
+    # Conforming: the fractures are fragmented with them. Non-conforming: the fractures are added
+    # afterwards, unfragmented, so they are meshed independently of the cube
     # Fractures keep bgem's per-fracture regions -- they must not be
     # joined, because the aperture field is keyed by region id
 
     L_ext = float(cfg_geometry.L_ext_factor) * float(cfg_geometry.L_inner)
     box_dims = [L_ext, L_ext, L_ext]
     step = float(cfg_mesh.fracture_mesh_step)
+    conforming = bool(cfg_mesh.get("conforming", False))
 
     box, sides = mesh_tools.box_with_sides(factory, box_dims)  # centered at origin
-    # without embedded fractures the cube needs its own size field
-    box.set_region(cfg_geometry.bulk_region).mesh_step(step)
+    box.set_region(cfg_geometry.bulk_region)
     geometry_set = [box]
+    if len(fracture_set) == 0:
+        print("[upscale_m mesh] WARNING: empty fracture set, mesh has no fracture regions")
+    if conforming and len(fracture_set) > 0:
+        fr_shapes, _region_map = fr_mesh.geometry_gmsh(fracture_set, factory)
+        geometry_set.append(fr_shapes.intersect(box).mesh_step(step))
+    else:
+        # without embedded fractures the cube needs its own size field
+        box.mesh_step(step)
     n_main = len(geometry_set)
 
     support_spec = _support_spec(L_ext / 2.0) if subc_support else []
@@ -201,8 +213,8 @@ def make_geometry(factory, cfg_geometry: dotdict, cfg_mesh: dotdict, fracture_se
     factory.remove_duplicate_entities()
     factory.synchronize()
 
-    # fractures only after remove_duplicate_entities, which fragments all entities
-    if len(fracture_set) > 0:
+    # non-conforming: fractures only after remove_duplicate_entities, which fragments all entities
+    if not conforming and len(fracture_set) > 0:
         fr_shapes, _region_map = fr_mesh.geometry_gmsh(fracture_set, factory)
         # cut one by one: intersecting the whole group splits the fractures by each other
         cut_box = factory.box(box_dims)
@@ -211,8 +223,6 @@ def make_geometry(factory, cfg_geometry: dotdict, cfg_mesh: dotdict, fracture_se
         geometry_final = factory.group(geometry_final, fr_group)
         factory.keep_only(geometry_final)  # drops cut_box
         factory.synchronize()
-    else:
-        print("[upscale_m mesh] WARNING: empty fracture set, mesh has no fracture regions")
     return geometry_final
 
 
@@ -246,7 +256,8 @@ def make_gmsh(cfg_geometry: dotdict, cfg_mesh: dotdict, fracture_set: FractureSe
 
     print(f"[upscale_m mesh] meshing: L_ext={cfg_geometry.L_ext_factor}*"
           f"{cfg_geometry.L_inner}, step={cfg_mesh.fracture_mesh_step}, "
-          f"{len(fracture_set)} fracture(s)")
+          f"{len(fracture_set)} fracture(s), "
+          f"{'conforming' if cfg_mesh.get('conforming', False) else 'non-conforming'}")
     meshing(factory, [geometry_final], final_mesh_filename, cfg_mesh)
 
     factory.close()
@@ -260,7 +271,7 @@ def heal_mesh_preparation(mesh_name: str, mesh_file: File, work_dir: str = ".",
         print("[upscale_m mesh] healing mesh ...")
         hm = heal_mesh.HealMesh.read_mesh(mesh_file.path)
         hm.heal_mesh(gamma_tol=gamma_tol)
-        hm.write(file_name=str(mesh_file_healed))
+        write_msh22(hm.mesh, mesh_file_healed)
         print(f"[upscale_m mesh] healed mesh written: {mesh_file_healed}")
     return mesh_file_healed
 
@@ -303,7 +314,9 @@ def make_cross_section_field(healed_file: File, fracture_set: FractureSet, apert
 def make_micro_mesh(cfg_geometry: dotdict, cfg_mesh: dotdict, cfg_fractures: dotdict,
                     aperture_per_r: float, work_dir: str = ".",
                     subc_support: bool = False,
-                    fracture_box: Optional[List[float]] = None) -> MicroMesh:
+                    fracture_box: Optional[List[float]] = None,
+                    fracture_set: Optional[FractureSet] = None) -> MicroMesh:
+    # fracture_set: an explicit DFN; if None, it is sampled from cfg_fractures
 
     EllipseShape.gmsh_base_shape = _ellipse_gmsh_base_shape
     FractureSet.from_list = classmethod(_fracture_set_from_list)
@@ -313,7 +326,8 @@ def make_micro_mesh(cfg_geometry: dotdict, cfg_mesh: dotdict, cfg_fractures: dot
     assert factor >= 1.0, f"L_ext_factor must be >= 1 (got {factor})"
     L_ext = factor * L
 
-    fracture_set = make_fractures(cfg_fractures, fracture_box or [L_ext, L_ext, L_ext])
+    if fracture_set is None:
+        fracture_set = make_fractures(cfg_fractures, fracture_box or [L_ext, L_ext, L_ext])
     healed_file = make_healed_mesh(cfg_geometry, cfg_mesh, fracture_set, work_dir, subc_support)
 
     frac_prefix = cfg_geometry.fracture_region_prefix

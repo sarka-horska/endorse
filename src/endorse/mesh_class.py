@@ -1,5 +1,6 @@
 from typing import Dict, Tuple, List
 import logging
+import os
 from pathlib import Path
 
 import attrs
@@ -13,6 +14,17 @@ from bgem.gmsh.gmsh_io import GmshIO
 from bgem.gmsh import heal_mesh
 
 from endorse.common import File, memoize, report
+
+
+def write_msh22(gmsh_io: GmshIO, file_name: Path | str) -> None:
+    # Write the mesh in MSH 2.2, the only version Flow123d reads. bgem's GmshIO.write ignores its
+    # format argument (gmsh drops argv[0] as the program name), but gmsh picks the format from the
+    # extension, and '.msh2' means 2.2
+    file_path = Path(file_name)
+    tmp_path = file_path.with_suffix(".msh2")
+    gmsh_io.write(str(tmp_path))
+    if tmp_path != file_path:
+        os.replace(tmp_path, file_path)
 
 
 #@njit
@@ -314,7 +326,7 @@ class Mesh:
 
     def write_fields(self, file_name: Path | str, fields: Dict[str, np.array]=None) -> File:
         file_path = Path(file_name)
-        self.gmsh_io.write(str(file_path), format="msh2")
+        write_msh22(self.gmsh_io, file_path)
         if fields is not None:
             self.gmsh_io.write_fields(str(file_path), self.el_ids, fields)
         return File(str(file_path))
