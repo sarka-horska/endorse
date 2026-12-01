@@ -23,6 +23,10 @@ $PY datagen.py vtu     /home/sarka/doktorat/data/samples/<key> # truth.vtu for P
 Runs refuse uncommitted code (the git commit is recorded with every sample); `--allow-dirty`
 is for tests only. Re-running a sample skips what is already `ok` in its `status.json`.
 The data root must be under `/home/sarka/doktorat` (the only dir the Flow123d Docker sees).
+`run` keeps one Flow123d container for the whole campaign: starting a container per Flow123d call
+costs ~5 s and the Docker daemon starts containers one at a time, which made 16 parallel jobs
+~9x slower per sample. Failed samples (mesh or solver) are recorded in `status.json` and listed
+by `status`; `run` retries them.
 
 ## Files
 
@@ -36,6 +40,7 @@ The data root must be under `/home/sarka/doktorat` (the only dir the Flow123d Do
 | `campaigns/` | campaigns (what to compute), written by hand |
 | `loads.yaml` | the 12 load cases (never change an entry, add a new name) |
 | `machine.yaml` | Flow123d executable per host |
+| `flow123d.sh` | Flow123d in Docker (image pinned here); `datagen.py run` starts one container and every Flow123d call is a `docker exec` into it |
 | `specs_manual/` | hand-written specs (validation) |
 
 Mesh and Flow123d input are reused from `apps/upscale_m/src` (`micro_mesh`, `bc`).

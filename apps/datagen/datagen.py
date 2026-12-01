@@ -14,7 +14,9 @@ Training data generator - command line.
 Common options: --data DIR (default /home/sarka/doktorat/data), --allow-dirty (tests only).
 """
 import argparse
+import contextlib
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +26,21 @@ sys.path.insert(0, str(Path(__file__).parent))
 import spec as specs  # noqa: E402
 
 DEFAULT_DATA = "/home/sarka/doktorat/data"
+FLOW_SH = Path(__file__).parent / "flow123d.sh"
+
+
+@contextlib.contextmanager
+def flow_container():
+    # One Flow123d container for the whole run; every Flow123d call is a `docker exec` into it
+    # (starting a container per call costs ~5 s and container starts do not run in parallel)
+    name = f"datagen_flow_{os.getpid()}"
+    subprocess.run([str(FLOW_SH), "--start-container", name], check=True, stdout=subprocess.DEVNULL)
+    os.environ["FLOW123D_CONTAINER"] = name
+    try:
+        yield
+    finally:
+        os.environ.pop("FLOW123D_CONTAINER", None)
+        subprocess.run([str(FLOW_SH), "--stop-container", name], stdout=subprocess.DEVNULL)
 
 
 def sample_state(data_root: Path, key: str) -> dict:
@@ -48,7 +65,7 @@ def run_campaign(name: str, data_root: Path, jobs: int, allow_dirty: bool):
         state = sample_state(data_root, key).get("state", "failed")
         print(f"[datagen run] {key}: {state}" + (f" (exit {rc})" if rc else ""), flush=True)
 
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
+    with flow_container(), ThreadPoolExecutor(max_workers=jobs) as pool:
         list(pool.map(one, todo))
     print_status(name, data_root)
 
@@ -87,8 +104,9 @@ def print_status(name: str, data_root: Path):
         print(f"  time per ok sample: mean {sum(seconds) / len(seconds):.0f} s, max {max(seconds):.0f} s")
     for k in groups["failed"]:
         st = sample_state(data_root, k)
-        bad = {n: v["error"].strip().splitlines()[-1] for n, v in st.get("loads", {}).items()
-               if v.get("state") != "ok"}
+        steps = {"mesh": st.get("mesh", {}), **st.get("loads", {})}
+        bad = {n: v["error"].strip().splitlines()[-1] for n, v in steps.items()
+               if v.get("state") == "failed"}
         print(f"  failed {k}: {bad or 'see samples/' + k + '/run.log'}")
 
 

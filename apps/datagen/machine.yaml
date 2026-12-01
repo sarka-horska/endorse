@@ -1,5 +1,5 @@
-# Flow123d executable per host (resolved by hostname). The Docker wrapper mounts only
-# /home/sarka/doktorat, so the data root must be inside it.
+# Flow123d executable per host (resolved by hostname). The Docker image is pinned in
+# flow123d.sh; the container sees only /home/sarka/doktorat, so the data root must be inside it.
 zafod:
     flow_executable:
-    - /home/sarka/doktorat/repo/tools/flow123d_docker.sh
+    - /home/sarka/doktorat/repo/endorse/apps/datagen/flow123d.sh

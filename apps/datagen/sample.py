@@ -155,9 +155,17 @@ def run_sample(spec_path, data_root, load_names=None, allow_dirty=False) -> Path
     with workdir(sample_dir):
         t = time.time()
         Path("mesh").mkdir(exist_ok=True)
-        # one mesh for both BC types: the SUBC support tetrahedra sit outside KUBC's regions
-        micro = make_micro_mesh(cfg.geometry, cfg.mesh, None, cfg.materials.aperture_per_r,
-                                work_dir="mesh", subc_support=True, fracture_set=fracture_set(spec))
+        try:
+            # one mesh for both BC types: the SUBC support tetrahedra sit outside KUBC's regions
+            micro = make_micro_mesh(cfg.geometry, cfg.mesh, None, cfg.materials.aperture_per_r,
+                                    work_dir="mesh", subc_support=True,
+                                    fracture_set=fracture_set(spec))
+        except Exception:
+            status.data["mesh"] = dict(state="failed", error=traceback.format_exc())
+            status.data["state"] = "failed"
+            status.save()
+            print(f"[datagen] sample {key}: mesh FAILED")
+            return sample_dir
         if status.data["mesh"].get("state") != "ok":
             status.data["mesh"] = dict(state="ok", seconds=round(time.time() - t, 1))
             status.save()
