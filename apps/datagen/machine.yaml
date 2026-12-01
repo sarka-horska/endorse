@@ -1,0 +1,5 @@
+# Flow123d executable per host (resolved by hostname). The Docker wrapper mounts only
+# /home/sarka/doktorat, so the data root must be inside it.
+zafod:
+    flow_executable:
+    - /home/sarka/doktorat/repo/tools/flow123d_docker.sh

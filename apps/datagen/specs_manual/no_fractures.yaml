@@ -1,0 +1,17 @@
+# Validation: homogeneous cube, no fractures -> uniform stress, analytic solution.
+spec_version: 1
+geometry: {L: 10.0, support_fraction_d: 0.1}
+fractures: []
+material:
+  rock:     {E: 1.0e9, nu: 0.25}
+  fracture: {E: 1.0e3, nu: 0.25, aperture_per_r: 1.0e-3}
+mesh:
+  step: 1.0
+  size_min_fraction: 3
+  min_circle_points: 16
+  min_curve_points: 6
+  tolerance: 1.0e-6
+  tolerance_boolean: 1.0e-5
+  tolerance_initial_delaunay: 0.01
+  heal_gamma_tol: 0.01
+origin: {manual: no_fractures}

@@ -70,6 +70,22 @@ def bc_params(cfg: dotdict, bc_type: str, load_matrix: np.ndarray, micro: MicroM
     return cfg.loads.input_template_subc, f"[{micro.bulk_region}, {support}]", extra_params
 
 
+def _drop_fracture_blocks(template: str) -> str:
+    # Without fractures, Flow123d rejects the empty region list: drop every input_fields item
+    # '- region: <fracture_regions>' together with its more indented continuation lines
+    out, skip_indent = [], None
+    for line in template.splitlines(keepends=True):
+        indent = len(line) - len(line.lstrip())
+        if skip_indent is not None and (indent > skip_indent or not line.strip()):
+            continue
+        skip_indent = None
+        if line.strip() == "- region: <fracture_regions>":
+            skip_indent = indent
+            continue
+        out.append(line)
+    return "".join(out)
+
+
 def micro_problem(cfg: dotdict, tag: str, load_matrix: np.ndarray,
                   micro: MicroMesh, bc_type: str) -> str:
     """
@@ -87,6 +103,8 @@ def micro_problem(cfg: dotdict, tag: str, load_matrix: np.ndarray,
         shutil.copy2(cross_section_abs_path, os.path.basename(cross_section_abs_path))
         local_template = f"{case_name}_tmpl.yaml"
         shutil.copy2(template_path, local_template)
+        if not micro.fracture_regions:
+            Path(local_template).write_text(_drop_fracture_blocks(template_path.read_text()))
         params = dict(
             description=f"upscale_m {bc_type.upper()} load {tag}",
             mesh_file=os.path.basename(mesh_abs_path),

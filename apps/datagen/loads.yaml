@@ -1,0 +1,18 @@
+# Catalog of load cases. Run key = <sample hash>/<load name>.
+#   bc:    kubc - prescribed boundary displacement u = E x  (value = strain component [-])
+#          subc - prescribed boundary traction     t = S n  (value = stress component [Pa])
+#   voigt: component index, Voigt order [11, 22, 33, 23, 13, 12]
+#   value: the tensor component; shears set both symmetric entries (E_23 = E_32 = value)
+# Never change an existing entry - add a new name instead, results are stored under the name.
+kubc_E11: {bc: kubc, voigt: 0, value: 1.0e-2}
+kubc_E22: {bc: kubc, voigt: 1, value: 1.0e-2}
+kubc_E33: {bc: kubc, voigt: 2, value: 1.0e-2}
+kubc_E23: {bc: kubc, voigt: 3, value: 1.0e-2}
+kubc_E13: {bc: kubc, voigt: 4, value: 1.0e-2}
+kubc_E12: {bc: kubc, voigt: 5, value: 1.0e-2}
+subc_S11: {bc: subc, voigt: 0, value: 1.0e+6}
+subc_S22: {bc: subc, voigt: 1, value: 1.0e+6}
+subc_S33: {bc: subc, voigt: 2, value: 1.0e+6}
+subc_S23: {bc: subc, voigt: 3, value: 1.0e+6}
+subc_S13: {bc: subc, voigt: 4, value: 1.0e+6}
+subc_S12: {bc: subc, voigt: 5, value: 1.0e+6}
