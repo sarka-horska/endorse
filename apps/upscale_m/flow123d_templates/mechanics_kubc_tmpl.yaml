@@ -44,6 +44,7 @@ problem: !Coupling_Sequential
           - stress
           - region_id
           - displacement
+          - cross_section_updated
 
       solver: !Petsc
         a_tol: 1e-14

@@ -9,8 +9,10 @@ truth.h5:
   /loads/<name>/u_tets   (T, 4, 3)   displacement at the element's nodes (Flow123d ElementNodeData,
                /u_tris   (R, 3, 3)   so a jump across a fracture is kept)
                /stress_tets (T, 9), /stress_tris (R, 9)   row-major 3x3, per element
+               /cross_section_tris (R)   fracture aperture after deformation
   /loads/<name> attrs  bc, voigt, value, load_tensor, flow123d_version, seconds
 Elements are in Flow123d output order; boundary elements are not part of the output.
+Strain is not a Flow123d output; it is the symmetric gradient of the P1 displacement u_tets.
 """
 import json
 
@@ -47,10 +49,13 @@ def read_flow_output(msh_path, input_mesh_path, fracture_prefix: str) -> dict:
     el_ids = np.asarray(s_item.tags)
     assert np.array_equal(el_ids, np.asarray(u_item.tags))
     stress = np.asarray(s_item.values, dtype=float)
+    cs_item = _last_step(out.element_data["cross_section_updated"])
+    assert np.array_equal(el_ids, np.asarray(cs_item.tags))
+    cross_section = np.asarray(cs_item.values, dtype=float).reshape(-1)
     u = u_item.values
 
-    parts = {TET: dict(nodes=[], region=[], u=[], stress=[]),
-             TRI: dict(nodes=[], region=[], u=[], stress=[])}
+    parts = {TET: dict(nodes=[], region=[], u=[], stress=[], cs=[]),
+             TRI: dict(nodes=[], region=[], u=[], stress=[], cs=[])}
     for k, eid in enumerate(el_ids):
         el_type, tags, node_ids = out.elements[eid]
         p = parts[el_type]
@@ -65,6 +70,7 @@ def read_flow_output(msh_path, input_mesh_path, fracture_prefix: str) -> dict:
         rank = np.argsort(np.argsort(node_ids))
         p["u"].append(np.asarray(u[k], dtype=float).reshape(-1, 3)[rank])
         p["stress"].append(stress[k])
+        p["cs"].append(cross_section[k])
 
     tet, tri = parts[TET], parts[TRI]
     return dict(
@@ -78,11 +84,12 @@ def read_flow_output(msh_path, input_mesh_path, fracture_prefix: str) -> dict:
         u_tris=np.array(tri["u"]).reshape(-1, 3, 3),
         stress_tets=np.array(tet["stress"]).reshape(-1, 9),
         stress_tris=np.array(tri["stress"]).reshape(-1, 9),
+        cross_section_tris=np.array(tri["cs"], dtype=float),
     )
 
 
 MESH_KEYS = ("points", "tets", "tet_region", "tris", "tri_fracture")
-FIELD_KEYS = ("u_tets", "u_tris", "stress_tets", "stress_tris")
+FIELD_KEYS = ("u_tets", "u_tris", "stress_tets", "stress_tris", "cross_section_tris")
 
 
 def write_load(h5_path, name: str, sol: dict, attrs: dict) -> None:
@@ -104,3 +111,27 @@ def write_load(h5_path, name: str, sol: dict, attrs: dict) -> None:
             g.create_dataset(k, data=sol[k], compression="gzip")
         for k, v in attrs.items():
             g.attrs[k] = v
+
+
+def to_vtu(h5_path, vtu_path) -> None:
+    # ParaView view of truth.h5: discontinuous mesh (every element has its own nodes, so the
+    # displacement jump is visible); per load u_<load> as point data, stress_<load> as cell data
+    import pyvista as pv
+    with h5py.File(h5_path, "r") as f:
+        m = f["mesh"]
+        points, tets, tris = m["points"][()], m["tets"][()], m["tris"][()]
+        n_t, n_r = len(tets), len(tris)
+        xyz = np.concatenate([points[tets].reshape(-1, 3), points[tris].reshape(-1, 3)])
+        conn_t = np.arange(4 * n_t).reshape(n_t, 4)
+        conn_r = 4 * n_t + np.arange(3 * n_r).reshape(n_r, 3)
+        cells = np.concatenate([np.c_[np.full(n_t, 4), conn_t].ravel(),
+                                np.c_[np.full(n_r, 3), conn_r].ravel()])
+        types = np.r_[np.full(n_t, pv.CellType.TETRA), np.full(n_r, pv.CellType.TRIANGLE)]
+        grid = pv.UnstructuredGrid(cells, types.astype(np.uint8), xyz)
+        grid.cell_data["region"] = np.r_[m["tet_region"][()], np.full(n_r, -1)]
+        grid.cell_data["fracture"] = np.r_[np.full(n_t, -1), m["tri_fracture"][()]]
+        for name, g in f["loads"].items():
+            grid.point_data[f"u_{name}"] = np.concatenate(
+                [g["u_tets"][()].reshape(-1, 3), g["u_tris"][()].reshape(-1, 3)])
+            grid.cell_data[f"stress_{name}"] = np.concatenate([g["stress_tets"][()], g["stress_tris"][()]])
+    grid.save(str(vtu_path))
