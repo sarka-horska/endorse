@@ -163,7 +163,7 @@ def main(argv=None):
         import truth
         out = Path(args.sample_dir) / "truth.vtu"
         truth.to_vtu(Path(args.sample_dir) / "truth.h5", out)
-        print(out)
+        print(f"written {out} - open it in ParaView (copy it to a computer with ParaView first)")
 
 
 if __name__ == "__main__":
